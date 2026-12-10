@@ -1,0 +1,32 @@
+{
+  "updated": "2026-12-10T21:04:00Z",
+  "lanHost": "192.168.1.10",
+  "tsHost": "server",
+  "nodes": [
+    {"name": "server", "ip": "192.168.1.10", "role": "server", "status": "online", "lastSeen": "2026-12-10T21:03:52Z",
+     "kernel": "6.18.66", "k3s": "v1.36.6+k3s1", "cpuUsed": 612, "cpuCap": 4000, "memUsed": 3355443200, "memCap": 8178937856, "pods": 9, "wakeable": false},
+    {"name": "worker1", "ip": "192.168.1.11", "role": "agent", "status": "online", "lastSeen": "2026-12-10T21:03:55Z",
+     "kernel": "6.18.66", "k3s": "v1.36.6+k3s1", "cpuUsed": 384, "cpuCap": 12000, "memUsed": 2684354560, "memCap": 16471457792, "pods": 4, "wakeable": true},
+    {"name": "worker2", "ip": "192.168.1.12", "role": "agent", "status": "offline", "lastSeen": "2026-12-10T19:41:07Z",
+     "kernel": "6.18.66", "k3s": "v1.36.6+k3s1", "cpuUsed": 0, "cpuCap": 8000, "memUsed": 0, "memCap": 16471457792, "pods": 0, "wakeable": true}
+  ],
+  "apps": [
+    {"name": "dashboard", "namespace": "dashboard", "status": "running", "ready": "1/1", "node": "server", "restarts": 0,
+     "image": "cluster-dashboard:9xk2v0w8", "version": "9xk2v0w8", "started": "2026-12-10T18:12:40Z", "cpu": 3, "mem": 14680064,
+     "links": [{"path": "/"}], "volumes": []},
+    {"name": "hermes", "namespace": "hermes", "status": "running", "ready": "1/1", "node": "worker1", "restarts": 1,
+     "image": "nousresearch/hermes-agent:stable", "version": "stable", "started": "2026-12-10T16:47:03Z", "cpu": 41, "mem": 612368384,
+     "links": [{"port": 30120}], "volumes": [{"name": "hermes", "class": "local-path", "size": "1Gi", "where": "worker1's disk"}]},
+    {"name": "nfs-provisioner-nfs-subdir-external-provisioner", "namespace": "nfs-provisioner", "status": "running", "ready": "1/1", "node": "worker1", "restarts": 0,
+     "image": "registry.k8s.io/sig-storage/nfs-subdir-external-provisioner:v4.0.2", "version": "v4.0.2", "started": "2026-12-09T22:30:18Z", "cpu": 2, "mem": 9437184,
+     "links": [], "volumes": []}
+  ],
+  "storage": {"pool": "tank", "state": "ONLINE", "used": 1288490188, "avail": 964273255219,
+    "disks": [{"name": "ata-DISK1_SERIAL", "state": "ONLINE", "errors": 0},
+              {"name": "ata-DISK2_SERIAL", "state": "ONLINE", "errors": 0}],
+    "checked": "2026-12-10T21:03:00Z"},
+  "problems": [
+    {"time": "2026-12-10T20:52:11Z", "where": "hermes/hermes-968dff6cb-4z465", "reason": "BackOff", "message": "Back-off restarting failed container hermes in pod hermes-968dff6cb-4z465", "count": 3},
+    {"time": "2026-12-10T20:21:40Z", "where": "worker2", "reason": "NodeNotReady", "message": "Node worker2 status is now: NodeNotReady", "count": 1}
+  ]
+}

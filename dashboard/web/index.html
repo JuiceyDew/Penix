@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nix-cluster</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="nixos-color.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="side">
+    <div class="brand">
+      <img class="mark" src="nixos.svg" alt="" width="20" height="20">
+      <span>nix-cluster</span>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <a href="#overview" data-page="overview">Overview</a>
+      <a href="#apps" data-page="apps">Apps<span class="count mono" id="n-apps"></span></a>
+      <a href="#machines" data-page="machines">Machines<span class="count mono" id="n-machines"></span></a>
+      <a href="#storage" data-page="storage">Storage<span class="count mono" id="n-storage"></span></a>
+      <a href="#problems" data-page="problems">Problems<span class="count mono" id="n-problems"></span></a>
+    </nav>
+    <div class="side-foot mono">
+      <span class="live" aria-hidden="true"></span><span id="updated">connecting</span>
+    </div>
+  </aside>
+
+  <main class="panel">
+    <header class="panel-head">
+      <h1 id="title">Overview</h1>
+      <p class="panel-sub mono" id="subtitle"></p>
+    </header>
+    <div id="page"></div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

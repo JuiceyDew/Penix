@@ -1,0 +1,199 @@
+HOW TO DEPLOY AN APP TO THE CLUSTER
+===================================
+
+Everything happens on server, in ~/nix-cluster:
+
+    ssh server
+    cd ~/nix-cluster
+
+
+ADD A NEW APP
+-------------
+1. Copy the template. The file name is the app name (lowercase, no spaces):
+
+       cp k8s/app-template.nix k8s/apps/myapp.nix
+
+2. Open it:
+
+       nano k8s/apps/myapp.nix
+
+   - Replace every "myapp" with your app name.
+   - Set "image" to the container image, for example  nginx:1.27
+   - Set "port" to the port the app listens on.
+   - Optional lines start with #. Remove the # to turn one on.
+
+3. Tell git about the new file (Nix ignores files git doesn't know about):
+
+       git add k8s/apps/myapp.nix
+
+4. Deploy (asks for your sudo password):
+
+       deploy-apps
+
+5. Check that it's running:
+
+       sudo k3s kubectl get pods -A
+
+6. Save it:
+
+       git commit -m "add myapp"
+
+
+CHANGE AN APP
+-------------
+Edit its file in k8s/apps/, then run  deploy-apps  and commit.
+
+
+REMOVE AN APP
+-------------
+       git rm k8s/apps/myapp.nix
+       deploy-apps
+       git commit -m "remove myapp"
+
+deploy-apps deletes anything from the cluster that is no longer in k8s/apps/.
+
+
+OPEN AN APP IN THE BROWSER
+--------------------------
+Set  nodePort = 30090;  (any free number from 30000 to 32767, one per app).
+The app is then at  http://192.168.1.10:30090  (or http://server:30090 over Tailscale)
+In use: 30120 hermes. (Port 80 is the dashboard, via Traefik.)
+
+New ports must also be opened in server's firewall. In hosts/server/default.nix:
+    networking.firewall.allowedTCPPorts = [ 30120 30090 ];
+then:  sudo nixos-rebuild switch --flake .#server
+
+
+KEEP AN APP'S DATA (STORAGE)
+----------------------------
+Add  storage = "/data";  (the folder inside the container the app saves to).
+That folder then lives on server's ZFS pool, in /tank/k8s/<namespace>-<app>-...
+It survives restarts, redeploys and the app moving to another node.
+
+Removing the app does NOT delete the data: the folder is renamed to
+archived-... in /tank/k8s. Delete it by hand on server when you're sure.
+
+Apps that keep a SQLite database should use the node's
+own disk instead, and stay on one machine:
+    storage = "/data";
+    storageClass = "local-path";
+    node = "worker1";
+That data lives on worker1 in /var/lib/rancher/k3s/storage/ and is NOT on
+the ZFS pool. Removing the app deletes it.
+
+Pool health:
+    zpool status tank          both disks should say ONLINE
+    zfs list                   space used / free
+
+
+RUN A NIX FLAKE INSTEAD OF AN IMAGE (CONTAINIX)
+-----------------------------------------------
+Replace the  image = ...  line with a flake:
+
+    flake = "nixpkgs#miniserve";
+
+- Runs on the laptops only (worker1, worker2).
+- "nixpkgs#..." uses the nixpkgs each laptop was built from: no download, fastest.
+- The first start downloads or builds the flake on that laptop: can take minutes.
+- The program must not need /bin/sh or /usr. No shell inside the pod.
+- Experimental (containix v0.1). If it misbehaves, switch back to an image.
+
+
+UPDATES AND CLEANUP
+-------------------
+Cleanup is automatic on all 3 machines (weekly): old system versions older
+than 2 weeks and unused packages are deleted. Rollback is possible for 2 weeks.
+
+Update everything (about once a month), on server:
+
+    update-cluster
+
+It updates nixpkgs, builds server first (a failed build changes nothing),
+shows what changes, commits, and switches server. At the end it prints the two
+commands to update the laptops. If the kernel changed, reboot afterwards.
+
+Undo a bad update on a machine:
+    sudo nixos-rebuild switch --rollback       (or pick an older entry at boot)
+
+Update an app: change its image tag in k8s/apps/<app>.nix, then  deploy-apps
+
+
+CLUSTER DASHBOARD
+-----------------
+http://server  (or http://192.168.1.10)   one page for the whole cluster:
+  Machines   online/offline, CPU + memory, pods. Offline laptops get a Wake button.
+  Apps       every app in k8s/apps/ (found automatically), status, machine,
+             uptime, restarts, version, links. LAN/Tailscale toggle at the top.
+  Storage    ZFS pool tank: health, both disks, space; which app keeps data where.
+  Problems   Kubernetes warnings from the last hour.
+It refreshes every 10 s. Source: dashboard/ (Go server + plain HTML/CSS/JS).
+After changing anything in dashboard/:
+    git add -A && sudo nixos-rebuild switch --flake .#server   (loads the new image)
+    deploy-apps                                             (rolls the pod)
+Preview the page without the cluster (any machine with Nix + Go):
+    cd dashboard && go run . --fixture fixture.json --web web --listen :8088
+
+
+HERMES (AI AGENT + DASHBOARD)
+-----------------------------
+Runs as a pod on worker1, data on worker1's own disk (/opt/data in the pod).
+Dashboard: http://192.168.1.10:30120  (or http://server:30120 over Tailscale)
+One-time setup after the first deploy-apps:
+  1. Set the dashboard password (asked interactively, never in git):
+         sudo k3s kubectl exec -it -n hermes deploy/hermes -- hermes webapp password --username admin
+  2. Turn the dashboard on for the network and restart:
+         sudo k3s kubectl exec -n hermes deploy/hermes -- sh -c "hermes config set webapp.enabled true && hermes config set webapp.host 0.0.0.0"
+         sudo k3s kubectl rollout restart -n hermes deploy/hermes
+  3. Open the dashboard, log in as admin. Pick the model / log in to your
+     provider from its terminal:  hermes model
+Update: change the image tag in k8s/apps/hermes.nix, then deploy-apps.
+Logs:   sudo k3s kubectl logs -n hermes deploy/hermes
+If worker1 is asleep, Hermes is down until it's woken (wake-nodes).
+
+
+TAILSCALE (REACH THE CLUSTER FROM ANYWHERE)
+-------------------------------------------
+All 3 machines run Tailscale. From any device on your tailnet:
+    ssh server          http://server:30120          (names via MagicDNS)
+The cluster itself still talks over the LAN. One-time login per machine:
+    sudo tailscale up            (open the printed link)
+Then in the Tailscale admin page, "Disable key expiry" for all 3.
+    tailscale status             who is connected
+
+
+USEFUL COMMANDS
+---------------
+    sudo k3s kubectl get pods -A                  all pods, all apps
+    sudo k3s kubectl logs -n myapp deploy/myapp   the app's output
+    sudo k3s kubectl describe pod -n myapp        why a pod won't start
+    nixidy build .#home                           preview the YAML in ./result
+                                                  (no changes to the cluster)
+
+
+IF SOMETHING FAILS
+------------------
+- "does not exist" / file not found during deploy-apps:  you forgot  git add
+- Typo in an option name: deploy-apps stops before touching the cluster
+  and names the wrong option. Fix the file and run it again.
+- Pod stuck in ImagePullBackOff: the image name or version is wrong.
+
+
+FILES
+-----
+    k8s/apps/            one file per app. Everything here is deployed.
+    k8s/app-template.nix copy this to start a new app. Never deployed.
+    k8s/templates.nix    the "webApp" shape the app files use.
+    k8s/home.nix         loads templates.nix and every file in apps/.
+
+
+ONE-TIME: HOW THE ZFS POOL WAS CREATED (server, 2026-12)
+------------------------------------------------------
+Already done; kept here for reference. NixOS imports the pool at boot.
+    sudo zpool create -o ashift=12 -o autoexpand=on \
+      -O compression=zstd -O atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=/tank \
+      tank mirror /dev/disk/by-id/ata-DISK1_SERIAL /dev/disk/by-id/ata-DISK2_SERIAL
+    sudo zfs create tank/k8s
+
+Upgrading to bigger disks later (one at a time, wait for "resilvered" in
+zpool status between them; the pool grows after the last one):
+    sudo zpool replace tank /dev/disk/by-id/<old-disk> /dev/disk/by-id/<new-disk>
